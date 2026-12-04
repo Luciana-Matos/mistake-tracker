@@ -325,7 +325,6 @@ function body(d,id,rep){
   let h='<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px"><span style="font-weight:600;font-size:14px;white-space:nowrap">'+esc(d.test)+" · Q"+esc(d.q)+'</span><span class="tags">';
   if(isF)h+=tag("var(--green)","#fff",'<i class="ti ti-check"></i> Fixed');
   if(rep)h+=tag("var(--red-bg)","var(--red-ink)","Same Q, wrong "+rep+"x");
-  if(d._src==="new")h+=tag("var(--neutral)","var(--ink-2)","Added by you");
   h+=tag(soft(e.color),esc(e.color),esc(e.name)+(d.estimated?" (est.)":""));
   h+=tag(soft(t.color),esc(t.color),esc(t.name));
   if(isOpen)h+='<button data-edit style="padding:1px 7px" aria-label="Edit"><i class="ti ti-pencil"></i></button><button data-close style="padding:1px 7px" aria-label="Close"><i class="ti ti-x"></i></button>';

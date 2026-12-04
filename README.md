@@ -1,104 +1,270 @@
 # Mistake tracker
 
-A study page for any multiple-choice exam. Log every wrong answer from your mock tests, see where the mistakes cluster (by topic, by test and by type of error), then quiz yourself until the count reaches zero.
+**Turn the questions you got wrong in mock tests into a study plan.**
 
-It started as my PRINCE2 7 Foundation tracker and is now set up so it can be reused for any exam.
+You log every wrong answer from your practice exams. The tracker shows you where your mistakes cluster and why you make them. Then it quizzes you on them until the count reaches zero.
 
-## Set it up for a new exam
+It works for any multiple-choice exam: a certification like PRINCE2, a language test, a driving theory test… You choose the topics and the types of mistakes.
 
-1. **Copy this repo.** Click **Use this template** (or **Fork**), or download the files.
-2. **Turn on GitHub Pages:** Settings → Pages → *Deploy from a branch* → `main` / `(root)` → Save. The page will be at `https://<your-user>.github.io/<repo-name>/`.
-3. **Open the page and click Settings.** Set:
-   - the **title** and **subtitle**
-   - the number of **answer options** (2 to 6)
-   - your **tests** (short label like `MT1` for the heatmap, plus a longer name)
-   - your **topics** (name and color)
-   - your **types of error** (name, color and what it means)
-4. Click **Save and export config.js**, and replace `config.js` in the repo with the downloaded file.
+**[Open the tracker](https://luciana-matos.github.io/mistake-tracker/)**: it works in any browser, on a computer, phone or tablet.
 
-You can also edit `config.js` directly. Each field is explained at the top of the file.
+![The tracker's overview: progress, mistakes by topic and test, and types of error](docs/images/overview.png)
 
-## Log a mock test
+*The screenshots on this page use the example from [`examples/french-a2-b1-example.xlsx`](examples/french-a2-b1-example.xlsx): an English speaker learning French at A2–B1 level.*
 
-1. Add the test in **Settings** if it's new.
-2. Click **Add question** for each wrong answer: test, question number, topic and type of error. Add the question, options, your pick and the correct answer if you want to quiz yourself on it later.
-3. When you're done, open **Data** → **Export questions.js** and replace `questions.js` in the repo. Then click **Discard my unsaved edits** so the browser copy and the file don't double up.
+---
 
-Or paste your results into a chat with Claude and ask for them to be added to the repo.
+## How it helps you study
 
-## Import many questions at once
+```mermaid
+flowchart LR
+    A["📝 Take a mock test"] --> B["✍️ Log your wrong answers"]
+    B --> C["🔍 See the patterns"]
+    C --> D["🎯 Practise in quiz mode"]
+    D --> A
+```
 
-Click **Import** in the page.
+1. **Take a mock test** as usual.
+2. **Log the questions you got wrong**, one by one or all at once from a spreadsheet.
+3. **See the patterns.** Which topics keep coming back? Are you getting better from one test to the next? Do you keep making the same *kind* of mistake?
+4. **Practise in quiz mode.** Each question you now get right counts as "fixed".
+5. Take the next mock test and repeat.
 
-1. **Get the template:** an **Excel template** (with dropdowns for your tests, topics and error types, a Lists tab with their meanings, and a How to tab), or a **CSV template** for Google Sheets.
-2. **Fill it in:** one row per wrong answer. Only **Test**, **Question number**, **Topic** and **Error type** are required. Write them by name, as they appear in Settings. Answers are letters (A, B, C…). Put `yes` in **Guess?** if you're not sure about the error type.
-3. **Upload it** (`.xlsx` or `.csv`), or copy the rows in Excel or Google Sheets, including the header row, and paste them into the box.
-4. **Check the preview** before anything is saved. It shows:
-   - how many rows are ready, and which can't be imported and why
-   - new tests, topics or error types it found, with the option to add them to your settings
-   - questions that already exist, with the choice to update them or keep yours
+---
+
+## A tour of the tracker
+
+### Your progress at a glance
+
+The four boxes at the top show how many mistakes are **left to fix**, how many you've **fixed**, your **progress**, and the **type of error you make most often**.
+
+### Mistakes by topic and test
+
+The grid shows each topic as a row and each mock test as a column.
+
+- **Darker red** means more mistakes in that test. **Green** means none.
+- **Trend** compares your first and latest tests: *Better*, *Fixed* or *Still there*.
+- **Left to fix** goes down as you fix questions in quiz mode.
+- Click a topic or a test to see only those questions.
+
+In the example above, **Articles** went from 2 mistakes to 0 (fixed!), while **Subjonctif** is still there in every test. That's where to focus next.
+
+### Why you got it wrong
+
+Knowing the topic isn't enough. Knowing *why* you got it wrong helps you stop repeating it. Every mistake is tagged with a **type of error**, like *Missed trigger* or *Faux ami*. Click **What do these mean?** to see the definitions, or click a type to see only those questions.
+
+### Your mistakes as cards
+
+Each wrong answer is a card, colour-coded by topic.
+
+![Mistake cards with topic, error type and trigger words](docs/images/cards.png)
+
+Click a card to open it. You'll see the full question, the answer you picked in the mock test (red), the correct answer (green) and an explanation.
+
+![An open card showing the question, your pick in red and the correct answer in green](docs/images/card-open.png)
+
+**Trigger words** are the words in the question that give the answer away. Learning to spot them is half the battle.
+
+### Quiz mode
+
+Tick **Quiz mode** and the answers are hidden. Pick an option:
+
+- **Right answer:** the card turns green, is marked *Fixed*, and the "left to fix" count goes down.
+- **Wrong answer:** you can read the trigger words again and retry.
+
+| Before you answer | After you get it right |
+|---|---|
+| ![A question in quiz mode with the answers hidden](docs/images/quiz-question.png) | ![The same question marked as fixed](docs/images/quiz-correct.png) |
+
+Tick **Hide fixed** to see only what's left to work on.
+
+---
+
+## Set it up for your exam
+
+Click **Settings** to make the tracker yours:
+
+- the **title**
+- the number of **answer options** (2 to 6)
+- your **mock tests**
+- your **topics**, each with a colour
+- your **types of error**, each with a short explanation
+
+![The Settings panel with tests and topics](docs/images/settings.png)
+
+You can't delete a topic or test that questions still use, so nothing gets lost by accident.
+
+<details>
+<summary><b>Ideas for types of error</b></summary>
+
+**For a certification exam (like PRINCE2):**
+
+- Missed key word
+- Wrong order (picked an earlier or later step)
+- Wrong owner (picked the wrong role)
+- Umbrella term (picked the broad term instead of the precise one)
+- NOT question (forgot the question asked for the odd one out)
+
+**For a language exam (like the French example):**
+
+- English interference (translated word for word)
+- Faux ami (a word that looks English but means something else)
+- Missed trigger (a word like *il faut que* that decides the tense)
+- Agreement (gender, plural)
+- Look-alike forms (*ou/où*)
+
+</details>
+
+---
+
+## Getting your mistakes in
+
+There are three ways to add your mistakes:
+
+```mermaid
+flowchart LR
+    A["✍️ One at a time<br/>Add question form"] --> P["👀 Check"]
+    B["📊 Many at once<br/>Excel or Google Sheets"] --> P
+    C["💬 Ask Claude<br/>Paste your results"] --> P
+    P --> T["✅ In your tracker"]
+```
+
+### One at a time
+
+Click **Add question** and fill in the form. Only the **test**, **question number**, **topic** and **type of error** are required. Add the question and the options if you want to quiz yourself on it later.
+
+![The Add question form](docs/images/add-question.png)
+
+### Many at once, from a spreadsheet
+
+Click **Import**:
+
+1. Download the **Excel template**, or the **CSV template** for Google Sheets.
+2. Fill in one row per wrong answer.
+3. Upload the file, or copy the rows and paste them in.
+4. Check the **preview**, then click **Import**.
+
+![The Import panel with the preview](docs/images/import-panel.png)
+
+**What the template looks like.** The orange columns are required. The rest are optional.
+
+![The Mistakes tab of the Excel template, filled in with the French example](docs/images/excel-template.png)
+
+In Excel, the **Test**, **Topic** and **Error type** columns have **dropdowns** with your own lists. The **Lists** tab shows them with their meanings:
+
+![The Lists tab with tests, topics and error types](docs/images/excel-lists.png)
+
+**The preview** shows what will happen before anything is saved:
+
+- how many rows are ready to import
+- any rows with a problem, and why (for example "the correct answer is E, but there are only 4 options")
+- **new** topics, error types or tests in the file, with the option to add them to your settings
+- questions you already have, with the choice to **update** them or **keep yours**
 
 **Export my mistakes to Excel** gives you all your mistakes in the same format, so you can edit them in Excel and import them back.
 
-Columns can be in any order, extra columns are ignored, and some other header names work too (for example `Q`, `Answer` or `Explanation`).
+> 💡 **Want to try it?** Download [the French example](examples/french-a2-b1-example.xlsx) and import it into the tracker.
 
-## What the page does
+### Ask Claude
 
-- **Heatmap:** mistakes per topic in each test, with a trend from the first to the latest test.
-- **Left to fix:** goes down when you answer a question correctly in quiz mode.
-- **Type of error:** click a type to filter. "What do these mean?" shows the meanings from your settings.
-- **Cards:** click one to see the full question, your pick, the correct answer and why.
-- **Quiz mode:** hides the answers. Pick an option to check it. Cards without saved options let you self-check with "I knew it" / "Not yet".
-- **Repeat warning:** a question you got wrong in more than one test is flagged "Same Q, wrong 2x".
+Paste your mock test results (or a screenshot) into a chat with Claude and ask for them to be turned into the import file.
 
-## Where things are saved
+---
 
-**With an account (sync turned on):** settings, questions and progress are saved to your account in Supabase and show up on every device where you sign in. Each person only sees their own data. A copy is kept on the device, so the page still works offline and syncs when you reconnect.
+## Use it on all your devices, and share it
 
-**Without an account:** everything is saved in that browser only.
+Click **Sign in** and create an account with your email and a password. Your settings, mistakes and progress are then saved to your account. They show up on your **computer, phone and tablet**: just sign in with the same email.
 
-`config.js` and `questions.js` in the repo are the starting point for everyone: the default settings, and any questions everyone should start with. Your own changes sit on top of them.
+![The sign-in panel](docs/images/sign-in.png)
 
-Each copy of the tracker keeps its own browser data, so several trackers on the same GitHub Pages site don't mix.
+You can **share the link** with friends or colleagues. Everyone creates their own account and sees **only their own** mistakes.
 
-## Accounts and sync
+```mermaid
+flowchart TB
+    subgraph you["Your account"]
+        L["💻 Laptop"]
+        P["📱 Phone"]
+        I["📱 iPad"]
+    end
+    subgraph friend["A friend's account"]
+        F["💻 Their laptop"]
+    end
+    L <--> D[("☁️ Online database")]
+    P <--> D
+    I <--> D
+    F <--> D
+```
 
-Sync uses [Supabase](https://supabase.com) (free plan). People sign in with an email and password. To set it up for your copy:
+On a phone, the tracker fits the screen. To open it like an app, use **Share → Add to Home Screen** on iPhone or iPad, or **⋮ → Add to Home screen** on Android.
 
-1. Create a Supabase project.
-2. In **SQL Editor**, run [`supabase/setup.sql`](supabase/setup.sql). It creates one table, with security rules so each person can only read and change their own row.
-3. In **Authentication → Sign In / Providers → Email**, turn off **Confirm email**. Supabase's free email service only sends to the project owner, so confirmation emails wouldn't reach anyone else.
-4. In **Project Settings → API**, copy the **Project URL** and the **anon public key** into `supabaseUrl` and `supabaseAnonKey` in `config.js`.
+<img src="docs/images/mobile.png" alt="The tracker on a phone" width="300">
 
-The anon key is meant to be public, and the security rules protect the data. Never put the `service_role` key or the database password in the repo.
+**Without an account,** the tracker still works, but everything stays in that one browser.
 
-The first time someone creates an account, any data already in their browser moves into the account. If the same person edits on two devices at the same time, the last change saved wins.
+---
 
-Supabase pauses free projects after a week with no activity. If sign-in stops working, open the project in Supabase and click **Restore**.
+## Frequently asked questions
 
-There's no "forgot password" button yet. The project owner can reset a password in Supabase under **Authentication → Users**.
+<details>
+<summary><b>Is it free?</b></summary>
 
-Settings can't delete a topic, error type or test that questions still use: move those questions first (edit the card and pick another topic). A test label that questions use can't be changed, but its name can.
+Yes. The page is hosted for free on GitHub Pages, and the database uses Supabase's free plan.
 
-## Files
+</details>
 
-- `index.html`: the page.
-- `config.js`: title, tests, topics, types of error and the Supabase connection.
-- `supabase/setup.sql`: the database table and security rules for sync.
-- `questions.js`: your wrong answers. It starts empty, and each field is explained at the top of the file.
+<details>
+<summary><b>Who can see my mistakes?</b></summary>
 
-## Question fields
+Other users can't: each person only ever sees their own data. The **owner of the tracker** (whoever set up the database) can see everyone's data in the database's admin dashboard. Passwords are never visible to anyone.
 
-| Field | Meaning |
-| --- | --- |
-| `test` | Test label from `config.js`, e.g. `"MT1"` |
-| `q` | Question number in that test |
-| `topic` | Topic id from `config.js` |
-| `error` | Error type id from `config.js` |
-| `trigger` | The words in the question that give the answer away |
-| `question` | Full question text (`""` if not saved) |
-| `options` | List of options (`[]` if not saved) |
-| `pick` | Index of the option you chose (0 = a), `-1` if unknown |
-| `correct` | Index of the correct option (0 = a), `-1` if unknown |
-| `why` | One-line explanation or concept to remember |
-| `estimated` | `true` if the error type is a guess (shown as "est.") |
+</details>
+
+<details>
+<summary><b>Does it work offline?</b></summary>
+
+Yes. Changes are saved on your device first and sent to your account when you're back online. A small line under the title shows whether everything is synced.
+
+</details>
+
+<details>
+<summary><b>I forgot my password.</b></summary>
+
+There's no "forgot password" button yet. Ask the owner of the tracker to reset it for you.
+
+</details>
+
+<details>
+<summary><b>What if I use two devices at the same time?</b></summary>
+
+Use one device at a time. If you make changes on two devices at once (for example, one of them offline), the device that syncs last wins, and the other device's changes are lost.
+
+</details>
+
+<details>
+<summary><b>Can I make my own copy for a different exam?</b></summary>
+
+Yes. Each person can already set their own topics and error types in **Settings**. If you want a completely separate tracker with its own link and database, see the [technical guide](docs/TECHNICAL.md).
+
+</details>
+
+---
+
+## What's behind it
+
+You don't need to know this to use the tracker, but if you're curious:
+
+```mermaid
+flowchart LR
+    G["📁 GitHub<br/>stores the page"] -->|sends the page| B["🌐 Your browser<br/>runs the tracker"]
+    B <-->|your data| S["☁️ Supabase<br/>logins and database"]
+    B <-->|offline copy| D["💾 Your device"]
+```
+
+- **GitHub** stores the files that make up the tracker and publishes them as a website. It never sees your data.
+- **Your browser** runs the tracker. Everything you see and click happens there.
+- **Supabase** is an online database with a login system. It keeps one row per person, and a security rule makes sure each person can only read and change their own row.
+- **Your device** keeps a copy of your data, so the tracker works offline and opens quickly.
+
+**How it was made:** the tracker started as a PRINCE2 study page. It was then rebuilt with Claude, an AI assistant, so it could be reused for any exam, sync across devices, and import from Excel.
+
+For setup and the technical details, see the **[technical guide](docs/TECHNICAL.md)**.
