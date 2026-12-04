@@ -18,8 +18,8 @@
 //             The anon key is public by design; never put the service_role key here.
 
 window.TRACKER_CONFIG = {
-  supabaseUrl: "",
-  supabaseAnonKey: "",
+  supabaseUrl: "https://fcblxnxzuyrhjoefmevz.supabase.co",
+  supabaseAnonKey: "sb_publishable_zGQ8Pvdn1lEUdnotbRP7Xw_ylQjgBME",
 
 
   title: "My mistake tracker",
