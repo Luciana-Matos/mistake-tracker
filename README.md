@@ -37,20 +37,38 @@ Or paste your results into a chat with Claude and ask for them to be added to th
 
 ## Where things are saved
 
-| What | Where | Permanent? |
-| --- | --- | --- |
-| Settings (title, tests, topics, error types) | `config.js` | Yes, once you replace the file in the repo |
-| Questions | `questions.js` | Yes, once you replace the file in the repo |
-| Quiz progress (what you've fixed) | Your browser | Only in that browser |
+**With an account (sync turned on):** settings, questions and progress are saved to your account in Supabase and show up on every device where you sign in. Each person only sees their own data. A copy is kept on the device, so the page still works offline and syncs when you reconnect.
 
-Edits you make in the page are saved in your browser straight away, so nothing is lost before you export. Each copy of the tracker keeps its own browser data, so several trackers on the same GitHub Pages site don't mix.
+**Without an account:** everything is saved in that browser only.
+
+`config.js` and `questions.js` in the repo are the starting point for everyone: the default settings, and any questions everyone should start with. Your own changes sit on top of them.
+
+Each copy of the tracker keeps its own browser data, so several trackers on the same GitHub Pages site don't mix.
+
+## Accounts and sync
+
+Sync uses [Supabase](https://supabase.com) (free plan). People sign in with an email and password. To set it up for your copy:
+
+1. Create a Supabase project.
+2. In **SQL Editor**, run [`supabase/setup.sql`](supabase/setup.sql). It creates one table, with security rules so each person can only read and change their own row.
+3. In **Authentication → Sign In / Providers → Email**, turn off **Confirm email**. Supabase's free email service only sends to the project owner, so confirmation emails wouldn't reach anyone else.
+4. In **Project Settings → API**, copy the **Project URL** and the **anon public key** into `supabaseUrl` and `supabaseAnonKey` in `config.js`.
+
+The anon key is meant to be public, and the security rules protect the data. Never put the `service_role` key or the database password in the repo.
+
+The first time someone creates an account, any data already in their browser moves into the account. If the same person edits on two devices at the same time, the last change saved wins.
+
+Supabase pauses free projects after a week with no activity. If sign-in stops working, open the project in Supabase and click **Restore**.
+
+There's no "forgot password" button yet. The project owner can reset a password in Supabase under **Authentication → Users**.
 
 Settings can't delete a topic, error type or test that questions still use: move those questions first (edit the card and pick another topic). A test label that questions use can't be changed, but its name can.
 
 ## Files
 
 - `index.html`: the page.
-- `config.js`: title, tests, topics and types of error.
+- `config.js`: title, tests, topics, types of error and the Supabase connection.
+- `supabase/setup.sql`: the database table and security rules for sync.
 - `questions.js`: your wrong answers. It starts empty, and each field is explained at the top of the file.
 
 ## Question fields

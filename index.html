@@ -91,6 +91,7 @@ label.chk{font-size:13px;color:var(--ink-2);display:flex;align-items:center;gap:
 <main>
 <h1 id="title">Mistake tracker</h1>
 <p class="sub" id="subtitle"></p>
+<p class="note" id="syncSt" style="margin:-14px 0 18px;display:none"></p>
 
 <div class="stats">
   <div class="stat"><div class="k">Left to fix</div><div class="v"><span id="sLeft">0</span><span style="font-size:14px;color:var(--ink-3)"> / <span id="sTot">0</span></span></div></div>
@@ -115,7 +116,27 @@ label.chk{font-size:13px;color:var(--ink-2);display:flex;align-items:center;gap:
     <button id="addBtn" class="primary"><i class="ti ti-plus"></i> Add question</button>
     <button id="setBtn"><i class="ti ti-settings"></i> Settings</button>
     <button id="toolsBtn"><i class="ti ti-database"></i> Data</button>
+    <button id="acctBtn" style="display:none"><i class="ti ti-user"></i> <span id="acctLab">Sign in</span></button>
   </span>
+</div>
+
+<div class="panel" id="acctPanel">
+  <div style="display:flex;justify-content:space-between;align-items:center"><strong id="acctTitle">Sign in to sync</strong><button id="acctClose" aria-label="Close"><i class="ti ti-x"></i></button></div>
+  <div id="acctOut">
+    <p class="note">With an account, your settings, mistakes and progress are saved online and show up on every device where you sign in. Nobody else can see them. Without an account, everything stays in this browser.</p>
+    <div class="form">
+      <div class="half"><label for="aEmail">Email</label><input type="text" id="aEmail" autocomplete="email" inputmode="email" placeholder="you@example.com"></div>
+      <div class="half"><label for="aPass">Password</label><input type="password" id="aPass" autocomplete="current-password" placeholder="At least 6 characters" style="background:var(--card);border:0.5px solid var(--line-2);border-radius:var(--radius);padding:7px 10px;font-size:14px;width:100%"></div>
+    </div>
+    <div class="actions"><button class="primary" id="aIn"><i class="ti ti-login"></i> Sign in</button><button id="aUp"><i class="ti ti-user-plus"></i> Create account</button></div>
+    <p class="note" style="margin-top:10px">First time? Choose an email and password and click Create account. If you've already used the tracker in this browser, that data moves into your new account.</p>
+  </div>
+  <div id="acctIn" style="display:none">
+    <p style="font-size:14px;margin:8px 0">Signed in as <strong id="aWho"></strong></p>
+    <p class="note">Your data syncs to your account. Changes on another device show up when you come back to this page.</p>
+    <div class="actions"><button id="aSync"><i class="ti ti-refresh"></i> Sync now</button><button id="aOut"><i class="ti ti-logout"></i> Sign out</button></div>
+  </div>
+  <div class="err" id="aErr"></div>
 </div>
 
 <div class="panel" id="formPanel">
@@ -167,6 +188,7 @@ label.chk{font-size:13px;color:var(--ink-2);display:flex;align-items:center;gap:
 <div class="grid" id="grid"></div>
 </main>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <script src="questions.js"></script>
 <script>
@@ -174,8 +196,13 @@ label.chk{font-size:13px;color:var(--ink-2);display:flex;align-items:center;gap:
 const PALETTE=["#D85A30","#7F77DD","#1D9E75","#378ADD","#BA7517","#D4537E","#0e7490","#b91c1c","#4b5563","#15803d"];
 const LT="abcdef";
 const NS=(window.TRACKER_CONFIG&&window.TRACKER_CONFIG.storageKey)||("mt:"+location.pathname.replace(/index\.html$/,""));
-const K={fixed:NS+".fixed",custom:NS+".custom",cfg:NS+".config"};
-const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+// Keys for the browser copy. Signed out: NS.*; signed in: NS.u.<user id>.* (a cache of the account's data).
+const keysFor=uid=>{const b=NS+(uid?".u."+uid:"");return {fixed:b+".fixed",custom:b+".custom",cfg:b+".config"}};
+const K=keysFor(null);
+let quiet=false; // true while loading account data, so it isn't synced straight back
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}if(!quiet&&Object.values(K).includes(k))scheduleSync()},
+  del(k){try{localStorage.removeItem(k)}catch(e){}if(!quiet&&Object.values(K).includes(k))scheduleSync()}};
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const slug=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]+/g,"").slice(0,16);
 const idOf=d=>d.test+"-"+d.q;
@@ -344,7 +371,9 @@ function applyConfig(){
 }
 function refresh(){merge();heat();chips();stats();draw();
   const n=custom.length,cs=!!store.get(K.cfg,null);
-  F("customInfo").textContent=(n?n+" question change(s) saved only in this browser so far.":"No unsaved question changes: everything matches questions.js.")+(cs?" Your settings are also saved only in this browser until you export config.js.":"");
+  F("customInfo").textContent=uid
+    ?(n?n+" question change(s) on top of questions.js, saved to your account.":"No question changes yet: everything matches questions.js.")+(cs?" Your settings are saved to your account too.":"")
+    :(n?n+" question change(s) saved only in this browser so far.":"No unsaved question changes: everything matches questions.js.")+(cs?" Your settings are also saved only in this browser until you export config.js.":"");
 }
 
 // ---------- add / edit question ----------
@@ -369,7 +398,7 @@ function openForm(d){
   F("fErr").textContent="";F("fDelete").style.display=d?"inline-flex":"none";
   showPanel("formPanel");F("formPanel").scrollIntoView({behavior:"smooth",block:"start"});
 }
-function showPanel(id){["formPanel","setPanel","toolsPanel"].forEach(p=>F(p).classList.toggle("show",p===id))}
+function showPanel(id){["formPanel","setPanel","toolsPanel","acctPanel"].forEach(p=>F(p).classList.toggle("show",p===id))}
 F("addBtn").onclick=()=>{if(!CFG.topics.length||!CFG.errors.length){openSettings("Add at least one topic and one error type first.");return}openForm(null)};
 F("formClose").onclick=()=>F("formPanel").classList.remove("show");
 F("formPanel").addEventListener("input",()=>F("fErr").textContent="");
@@ -465,7 +494,9 @@ function saveSettings(){
 }
 function configText(){
   const L=(arr,f)=>arr.map(x=>"    "+f(x)).join(",\n");
+  const W=window.TRACKER_CONFIG||{};
   return "// Mistake tracker: settings for your exam.\n// Exported from the tracker page on "+new Date().toISOString().slice(0,10)+". Replace config.js in the repo with this file.\n// See the README for the meaning of each field.\n\nwindow.TRACKER_CONFIG = {\n"+
+    "  supabaseUrl: "+JSON.stringify(W.supabaseUrl||"")+",\n  supabaseAnonKey: "+JSON.stringify(W.supabaseAnonKey||"")+",\n\n"+
     "  title: "+JSON.stringify(CFG.title)+",\n  subtitle: "+JSON.stringify(CFG.subtitle)+",\n  options: "+CFG.options+",\n\n"+
     "  tests: [\n"+L(CFG.tests,t=>JSON.stringify(t))+"\n  ],\n\n  topics: [\n"+L(CFG.topics,t=>JSON.stringify(t))+"\n  ],\n\n  errors: [\n"+L(CFG.errors,t=>JSON.stringify(t))+"\n  ]\n};\n";
 }
@@ -504,7 +535,86 @@ F("rstCustom").onclick=()=>{if(!rstArm){rstArm=true;F("tMsg").innerHTML='<span s
 
 F("quiz").onchange=e=>{quiz=e.target.checked;g.classList.toggle("quiz",quiz);Object.keys(picked).forEach(k=>delete picked[k]);shown.clear();draw()};
 F("hideF").onchange=e=>{hideF=e.target.checked;draw()};
-applyConfig();refresh();
+
+// ---------- accounts and sync (Supabase) ----------
+let sb=null,uid=null,email="",syncTimer=null,syncing=false,dirty=false,lastSync=null;
+const TABLE="tracker_data";
+function setSync(msg,bad){const s=F("syncSt");s.style.display=msg?"":"none";s.innerHTML=msg;s.style.color=bad?"var(--red-ink)":"var(--ink-3)"}
+function loadState(){
+  custom=store.get(K.custom,[]);fixed=new Set(store.get(K.fixed,[]));
+  CFG=normalize(store.get(K.cfg,null)||window.TRACKER_CONFIG);
+  open.clear();Object.keys(picked).forEach(k=>delete picked[k]);shown.clear();ft=fm=fe=null;
+  applyConfig();refresh();
+  if(F("setPanel").classList.contains("show"))openSettings();
+}
+function useKeys(u){Object.assign(K,keysFor(u))}
+function rowFromLocal(k){return {config:store.get(k.cfg,null),custom:store.get(k.custom,[]),fixed:store.get(k.fixed,[])}}
+function writeLocal(k,row){quiet=true;try{row.config?store.set(k.cfg,row.config):store.del(k.cfg);store.set(k.custom,row.custom||[]);store.set(k.fixed,row.fixed||[])}finally{quiet=false}}
+function scheduleSync(){if(!uid)return;dirty=true;setSync('<i class="ti ti-cloud-upload"></i> Saving…');clearTimeout(syncTimer);syncTimer=setTimeout(pushCloud,700)}
+async function pushCloud(){
+  if(!uid||!sb)return;if(syncing){clearTimeout(syncTimer);syncTimer=setTimeout(pushCloud,700);return}
+  syncing=true;dirty=false;const row=rowFromLocal(K),now=new Date().toISOString();
+  const {error}=await sb.from(TABLE).upsert({user_id:uid,...row,updated_at:now});
+  syncing=false;
+  if(error){dirty=true;setSync('<i class="ti ti-cloud-off"></i> Not synced yet: saved on this device. It will retry on your next change or when you reconnect.',true);return}
+  lastSync=now;if(!dirty)setSync('<i class="ti ti-cloud-check"></i> Synced to '+esc(email));
+}
+async function pullCloud(seed){
+  // Fetch this account's row. seed=true: on first sign-in with no row yet, move this browser's data into the account.
+  setSync('<i class="ti ti-cloud-download"></i> Loading your data…');
+  const {data,error}=await sb.from(TABLE).select("config,custom,fixed,updated_at").eq("user_id",uid).maybeSingle();
+  if(error){loadState();setSync('<i class="ti ti-cloud-off"></i> Couldn’t reach your account, so this shows the copy saved on this device.',true);return}
+  if(data){if(!lastSync||new Date(data.updated_at).getTime()!==new Date(lastSync).getTime()){writeLocal(K,data);lastSync=data.updated_at;loadState()}setSync('<i class="ti ti-cloud-check"></i> Synced to '+esc(email));return}
+  if(seed){const anon=keysFor(null),local=rowFromLocal(anon);writeLocal(K,local);
+    [anon.cfg,anon.custom,anon.fixed].forEach(k=>{try{localStorage.removeItem(k)}catch(e){}});}
+  loadState();await pushCloud();
+}
+async function onSession(session){
+  const newUid=session?session.user.id:null;
+  if(newUid===uid)return;
+  uid=newUid;email=session?session.user.email||"":"";lastSync=null;useKeys(uid);
+  F("acctLab").textContent=uid?"Account":"Sign in";
+  F("acctOut").style.display=uid?"none":"";F("acctIn").style.display=uid?"":"none";
+  F("acctTitle").textContent=uid?"Your account":"Sign in to sync";F("aWho").textContent=email;
+  if(uid){await pullCloud(true)}else{loadState();setSync("")}
+}
+function authMsg(e){const m=(e&&e.message)||"";
+  if(/invalid login/i.test(m))return "Wrong email or password. New here? Click Create account.";
+  if(/already registered/i.test(m))return "This email already has an account. Click Sign in.";
+  if(/password/i.test(m)&&/6/.test(m))return "The password needs at least 6 characters.";
+  if(/email/i.test(m)&&/invalid/i.test(m))return "That email doesn’t look right.";
+  if(/fetch|network/i.test(m))return "Couldn’t reach the server. Check your connection.";
+  return m||"Something went wrong. Try again.";
+}
+function creds(){const e=F("aEmail").value.trim(),p=F("aPass").value;if(!e||!p){F("aErr").textContent="Enter your email and password.";return null}return {email:e,password:p}}
+function initCloud(){
+  const W=window.TRACKER_CONFIG||{};
+  if(!W.supabaseUrl||!W.supabaseAnonKey)return;
+  if(!window.supabase||!window.supabase.createClient){setSync('<i class="ti ti-cloud-off"></i> Sync is unavailable right now (couldn’t load the sync library). Your changes are saved in this browser.',true);return}
+  sb=window.supabase.createClient(W.supabaseUrl,W.supabaseAnonKey,{auth:{persistSession:true,autoRefreshToken:true,storageKey:NS+".auth"}});
+  F("acctBtn").style.display="";
+  sb.auth.onAuthStateChange((ev,session)=>{setTimeout(()=>onSession(session),0)});
+  F("acctBtn").onclick=()=>{F("acctPanel").classList.contains("show")?F("acctPanel").classList.remove("show"):showPanel("acctPanel");F("aErr").textContent=""};
+  F("acctClose").onclick=()=>F("acctPanel").classList.remove("show");
+  F("acctPanel").addEventListener("input",()=>F("aErr").textContent="");
+  F("aPass").addEventListener("keydown",e=>{if(e.key==="Enter")F("aIn").click()});
+  F("aIn").onclick=async()=>{const c=creds();if(!c)return;F("aErr").style.color="";F("aErr").textContent="Signing in…";
+    const {error}=await sb.auth.signInWithPassword(c);if(error){F("aErr").textContent=authMsg(error);return}
+    F("aErr").textContent="";F("aPass").value="";F("acctPanel").classList.remove("show")};
+  F("aUp").onclick=async()=>{const c=creds();if(!c)return;F("aErr").textContent="Creating your account…";
+    const {data,error}=await sb.auth.signUp(c);if(error){F("aErr").textContent=authMsg(error);return}
+    if(!data.session){F("aErr").textContent="Account created. Check your email to confirm it, then sign in.";return}
+    F("aErr").textContent="";F("aPass").value="";F("acctPanel").classList.remove("show")};
+  F("aOut").onclick=async()=>{
+    if(dirty){clearTimeout(syncTimer);await pushCloud()}
+    if(dirty&&!confirm("Some changes haven’t synced yet and will be lost on this device if you sign out. Sign out anyway?"))return;
+    const k=keysFor(uid);await sb.auth.signOut();[k.cfg,k.custom,k.fixed].forEach(x=>{try{localStorage.removeItem(x)}catch(e){}});F("acctPanel").classList.remove("show")};
+  F("aSync").onclick=async()=>{if(dirty){clearTimeout(syncTimer);await pushCloud()}else await pullCloud(false)};
+  // Pick up changes made on another device when you come back to this tab.
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&uid&&!dirty&&!syncing)pullCloud(false)});
+  window.addEventListener("online",()=>{if(uid&&dirty)pushCloud()});
+}
+applyConfig();refresh();initCloud();
 </script>
 </body>
 </html>

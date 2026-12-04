@@ -12,8 +12,16 @@
 //   topics    Exam topics. id = short code used in questions.js, name, color
 //   errors    Types of error. id = short code used in questions.js, name,
 //             color, meaning (shown under "What do these mean?")
+//   supabaseUrl, supabaseAnonKey
+//             Optional. Fill both to turn on accounts and sync across devices
+//             (see "Accounts and sync" in README.md). Leave empty to keep data in the browser.
+//             The anon key is public by design; never put the service_role key here.
 
 window.TRACKER_CONFIG = {
+  supabaseUrl: "",
+  supabaseAnonKey: "",
+
+
   title: "My mistake tracker",
   subtitle: "Every wrong answer from my mock tests, by topic and by type of error. Turn on quiz mode and get a question right to bring the count down.",
   options: 4,
