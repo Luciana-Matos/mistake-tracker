@@ -23,3 +23,7 @@ create policy "read own row"   on public.tracker_data for select using (auth.uid
 create policy "insert own row" on public.tracker_data for insert with check (auth.uid() = user_id);
 create policy "update own row" on public.tracker_data for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "delete own row" on public.tracker_data for delete using (auth.uid() = user_id);
+
+-- Let signed-in people use the table (newer Supabase projects don't always grant this automatically).
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.tracker_data to authenticated;
