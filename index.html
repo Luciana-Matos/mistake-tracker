@@ -539,6 +539,7 @@ F("hideF").onchange=e=>{hideF=e.target.checked;draw()};
 // ---------- accounts and sync (Supabase) ----------
 let sb=null,uid=null,email="",syncTimer=null,syncing=false,dirty=false,lastSync=null;
 const TABLE="tracker_data";
+const errDetail=e=>e&&(e.message||e.code)?' <span style="opacity:.8">(Details: '+esc([e.code,e.message].filter(Boolean).join(" "))+')</span>':"";
 function setSync(msg,bad){const s=F("syncSt");s.style.display=msg?"":"none";s.innerHTML=msg;s.style.color=bad?"var(--red-ink)":"var(--ink-3)"}
 function loadState(){
   custom=store.get(K.custom,[]);fixed=new Set(store.get(K.fixed,[]));
@@ -550,20 +551,24 @@ function loadState(){
 function useKeys(u){Object.assign(K,keysFor(u))}
 function rowFromLocal(k){return {config:store.get(k.cfg,null),custom:store.get(k.custom,[]),fixed:store.get(k.fixed,[])}}
 function writeLocal(k,row){quiet=true;try{row.config?store.set(k.cfg,row.config):store.del(k.cfg);store.set(k.custom,row.custom||[]);store.set(k.fixed,row.fixed||[])}finally{quiet=false}}
-function scheduleSync(){if(!uid)return;dirty=true;setSync('<i class="ti ti-cloud-upload"></i> Saving…');clearTimeout(syncTimer);syncTimer=setTimeout(pushCloud,700)}
+const pendKey=()=>NS+".u."+uid+".pending";
+function setPending(v){try{v?localStorage.setItem(pendKey(),"1"):localStorage.removeItem(pendKey())}catch(e){}}
+function scheduleSync(){if(!uid)return;dirty=true;setPending(true);setSync('<i class="ti ti-cloud-upload"></i> Saving…');clearTimeout(syncTimer);syncTimer=setTimeout(pushCloud,700)}
 async function pushCloud(){
   if(!uid||!sb)return;if(syncing){clearTimeout(syncTimer);syncTimer=setTimeout(pushCloud,700);return}
   syncing=true;dirty=false;const row=rowFromLocal(K),now=new Date().toISOString();
   const {error}=await sb.from(TABLE).upsert({user_id:uid,...row,updated_at:now});
   syncing=false;
-  if(error){dirty=true;setSync('<i class="ti ti-cloud-off"></i> Not synced yet: saved on this device. It will retry on your next change or when you reconnect.',true);return}
-  lastSync=now;if(!dirty)setSync('<i class="ti ti-cloud-check"></i> Synced to '+esc(email));
+  if(error){dirty=true;setSync('<i class="ti ti-cloud-off"></i> Not synced yet: saved on this device. It will retry on your next change or when you reconnect.'+errDetail(error),true);return}
+  lastSync=now;if(!dirty){setPending(false);setSync('<i class="ti ti-cloud-check"></i> Synced to '+esc(email))}
 }
 async function pullCloud(seed){
   // Fetch this account's row. seed=true: on first sign-in with no row yet, move this browser's data into the account.
   setSync('<i class="ti ti-cloud-download"></i> Loading your data…');
   const {data,error}=await sb.from(TABLE).select("config,custom,fixed,updated_at").eq("user_id",uid).maybeSingle();
-  if(error){loadState();setSync('<i class="ti ti-cloud-off"></i> Couldn’t reach your account, so this shows the copy saved on this device.',true);return}
+  if(error){loadState();setSync('<i class="ti ti-cloud-off"></i> Couldn’t reach your account, so this shows the copy saved on this device.'+errDetail(error),true);return}
+  let pending=false;try{pending=localStorage.getItem(pendKey())==="1"}catch(e){}
+  if(pending){loadState();dirty=true;await pushCloud();return} // this device has changes that never reached the account: send them first
   if(data){if(!lastSync||new Date(data.updated_at).getTime()!==new Date(lastSync).getTime()){writeLocal(K,data);lastSync=data.updated_at;loadState()}setSync('<i class="ti ti-cloud-check"></i> Synced to '+esc(email));return}
   if(seed){const anon=keysFor(null),local=rowFromLocal(anon);writeLocal(K,local);
     [anon.cfg,anon.custom,anon.fixed].forEach(k=>{try{localStorage.removeItem(k)}catch(e){}});}
@@ -607,8 +612,10 @@ function initCloud(){
     F("aErr").textContent="";F("aPass").value="";F("acctPanel").classList.remove("show")};
   F("aOut").onclick=async()=>{
     if(dirty){clearTimeout(syncTimer);await pushCloud()}
-    if(dirty&&!confirm("Some changes haven’t synced yet and will be lost on this device if you sign out. Sign out anyway?"))return;
-    const k=keysFor(uid);await sb.auth.signOut();[k.cfg,k.custom,k.fixed].forEach(x=>{try{localStorage.removeItem(x)}catch(e){}});F("acctPanel").classList.remove("show")};
+    if(dirty&&!confirm("Some changes haven’t synced yet. They stay on this device and will sync the next time you sign in here. Sign out anyway?"))return;
+    const k=keysFor(uid),keep=dirty;await sb.auth.signOut();
+    // Clear this account's copy from the device, unless it holds changes that never reached the account.
+    if(!keep)[k.cfg,k.custom,k.fixed].forEach(x=>{try{localStorage.removeItem(x)}catch(e){}});F("acctPanel").classList.remove("show")};
   F("aSync").onclick=async()=>{if(dirty){clearTimeout(syncTimer);await pushCloud()}else await pullCloud(false)};
   // Pick up changes made on another device when you come back to this tab.
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&uid&&!dirty&&!syncing)pullCloud(false)});
