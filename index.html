@@ -114,6 +114,7 @@ label.chk{font-size:13px;color:var(--ink-2);display:flex;align-items:center;gap:
     <label class="chk"><input type="checkbox" id="hideF"> Hide fixed</label>
     <label class="chk"><input type="checkbox" id="quiz"> Quiz mode</label>
     <button id="addBtn" class="primary"><i class="ti ti-plus"></i> Add question</button>
+    <button id="impOpen"><i class="ti ti-file-import"></i> Import</button>
     <button id="setBtn"><i class="ti ti-settings"></i> Settings</button>
     <button id="toolsBtn"><i class="ti ti-database"></i> Data</button>
     <button id="acctBtn" style="display:none"><i class="ti ti-user"></i> <span id="acctLab">Sign in</span></button>
@@ -157,6 +158,25 @@ label.chk{font-size:13px;color:var(--ink-2);display:flex;align-items:center;gap:
   </div>
   <div class="err" id="fErr"></div>
   <div class="actions"><button class="primary" id="fSave"><i class="ti ti-check"></i> Save</button><button id="fDelete" style="display:none;color:var(--red-ink)"><i class="ti ti-trash"></i> Delete</button></div>
+</div>
+
+<div class="panel" id="impPanel">
+  <div style="display:flex;justify-content:space-between;align-items:center"><strong>Import from a spreadsheet</strong><button id="impClose" aria-label="Close"><i class="ti ti-x"></i></button></div>
+  <p class="note">One row per wrong answer. Required columns: <strong>Test</strong>, <strong>Question number</strong>, <strong>Topic</strong> and <strong>Error type</strong>. Write topics, error types and tests by name, as they appear in Settings. Answers are letters (A, B, C…). You'll see a preview before anything is saved.</p>
+  <h3>1. Get the template</h3>
+  <div class="actions" style="margin-top:0">
+    <button id="tplX"><i class="ti ti-file-spreadsheet"></i> Excel template</button>
+    <button id="tplC"><i class="ti ti-file-text"></i> CSV template</button>
+    <button id="expX"><i class="ti ti-download"></i> Export my mistakes to Excel</button>
+  </div>
+  <p class="note" style="margin-top:6px">The Excel template has dropdowns for your tests, topics and error types, and a Lists tab with their meanings. Exporting your mistakes gives you the same format, so you can edit them in Excel and import them back.</p>
+  <h3>2. Upload it, or paste rows</h3>
+  <div class="actions" style="margin-top:0"><button class="primary" id="impPick"><i class="ti ti-upload"></i> Choose file (.xlsx or .csv)</button><input type="file" id="impSheet" accept=".xlsx,.csv,.tsv,.txt" style="display:none"></div>
+  <label class="lbl" for="impPaste" style="margin-top:12px">Or copy the rows in Excel or Google Sheets (with the header row) and paste them here</label>
+  <textarea id="impPaste" placeholder="Test	Question number	Topic	Error type	…" style="min-height:80px;font-family:ui-monospace,monospace;font-size:12px"></textarea>
+  <div class="actions" style="margin-top:6px"><button id="impPasteGo"><i class="ti ti-eye"></i> Preview pasted rows</button></div>
+  <div class="err" id="impMsg"></div>
+  <div id="impPrev"></div>
 </div>
 
 <div class="panel" id="setPanel">
@@ -398,7 +418,7 @@ function openForm(d){
   F("fErr").textContent="";F("fDelete").style.display=d?"inline-flex":"none";
   showPanel("formPanel");F("formPanel").scrollIntoView({behavior:"smooth",block:"start"});
 }
-function showPanel(id){["formPanel","setPanel","toolsPanel","acctPanel"].forEach(p=>F(p).classList.toggle("show",p===id))}
+function showPanel(id){["formPanel","setPanel","toolsPanel","acctPanel","impPanel"].forEach(p=>F(p).classList.toggle("show",p===id))}
 F("addBtn").onclick=()=>{if(!CFG.topics.length||!CFG.errors.length){openSettings("Add at least one topic and one error type first.");return}openForm(null)};
 F("formClose").onclick=()=>F("formPanel").classList.remove("show");
 F("formPanel").addEventListener("input",()=>F("fErr").textContent="");
@@ -535,6 +555,203 @@ F("rstCustom").onclick=()=>{if(!rstArm){rstArm=true;F("tMsg").innerHTML='<span s
 
 F("quiz").onchange=e=>{quiz=e.target.checked;g.classList.toggle("quiz",quiz);Object.keys(picked).forEach(k=>delete picked[k]);shown.clear();draw()};
 F("hideF").onchange=e=>{hideF=e.target.checked;draw()};
+
+// ---------- spreadsheet import / export ----------
+const norm=s=>String(s??"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]/g,"");
+const COLS=[
+  {k:"test",l:"Test",req:1,al:["test","mocktest","exam","teste"]},
+  {k:"q",l:"Question number",req:1,al:["questionnumber","qnumber","q","qno","number","no","nr","questionno","n","numero"]},
+  {k:"topic",l:"Topic",req:1,al:["topic","tema","topico"]},
+  {k:"error",l:"Error type",req:1,al:["errortype","error","typeoferror","mistaketype","tipodeerro"]},
+  {k:"question",l:"Question",al:["question","questiontext","pergunta"]},
+  ...[0,1,2,3,4,5].map(i=>({k:"o"+i,l:"Option "+LT[i].toUpperCase(),opt:i,al:["option"+LT[i],LT[i],"answer"+LT[i],"opcao"+LT[i]]})),
+  {k:"pick",l:"My answer",al:["myanswer","mypick","yourpick","youranswer","pick","minharesposta"]},
+  {k:"correct",l:"Correct answer",al:["correctanswer","correct","answer","rightanswer","respostacorreta"]},
+  {k:"trigger",l:"Trigger words",al:["triggerwords","trigger","keywords","keyword"]},
+  {k:"why",l:"Why",al:["why","explanation","concept","reason","porque"]},
+  {k:"est",l:"Guess?",al:["guess","estimated","est"]}
+];
+const tplCols=()=>COLS.filter(c=>c.opt===undefined||c.opt<CFG.options);
+function loadExcel(){
+  if(window.ExcelJS)return Promise.resolve(window.ExcelJS);
+  return new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js";
+    s.onload=()=>window.ExcelJS?res(window.ExcelJS):rej(new Error("x"));s.onerror=()=>rej(new Error("x"));document.head.appendChild(s)})
+    .catch(()=>{throw new Error("Couldn’t load the Excel tools. Check your connection, or use the CSV template instead.")});
+}
+function parseDelimited(text){
+  text=text.replace(/^﻿/,"");const first=text.split(/\r?\n/)[0]||"";
+  const d=["\t",";",","].map(c=>[c,first.split(c).length]).sort((a,b)=>b[1]-a[1])[0][0];
+  const rows=[];let row=[],f="",q=false;
+  for(let i=0;i<text.length;i++){const ch=text[i];
+    if(q){if(ch==='"'){if(text[i+1]==='"'){f+='"';i++}else q=false}else f+=ch}
+    else if(ch==='"'&&f==="")q=true;
+    else if(ch===d){row.push(f);f=""}
+    else if(ch==="\n"||ch==="\r"){if(ch==="\r"&&text[i+1]==="\n")i++;row.push(f);rows.push(row);row=[];f=""}
+    else f+=ch}
+  if(f!==""||row.length){row.push(f);rows.push(row)}
+  return rows;
+}
+async function readSheetFile(file){
+  const n=file.name.toLowerCase();
+  if(n.endsWith(".xls"))throw new Error("Old .xls files aren’t supported. In Excel, use File → Save As → .xlsx, or save as CSV.");
+  if(n.endsWith(".xlsx")){
+    const X=await loadExcel(),wb=new X.Workbook();await wb.xlsx.load(await file.arrayBuffer());
+    const ws=wb.getWorksheet("Mistakes")||wb.worksheets.find(w=>w.state!=="hidden"&&w.name!=="Lists"&&w.name!=="How to")||wb.worksheets[0];
+    if(!ws)throw new Error("That workbook has no sheets.");
+    const out=[],cc=Math.max(ws.columnCount,ws.actualColumnCount||0);
+    ws.eachRow({includeEmpty:true},(r,i)=>{const a=[];for(let c=1;c<=cc;c++){let t="";try{t=r.getCell(c).text}catch(e){}a.push(String(t??""))}out[i-1]=a});
+    for(let i=0;i<out.length;i++)if(!out[i])out[i]=[];
+    return out;
+  }
+  return parseDelimited(await file.text());
+}
+let imp=null;
+function analyse(rows){
+  while(rows.length&&rows[0].every(c=>!String(c).trim()))rows.shift();
+  if(!rows.length)throw new Error("No rows found. Include the header row (Test, Question number, Topic, Error type…).");
+  const head=rows[0].map(norm),map={};
+  COLS.forEach(c=>{const i=head.findIndex((h,j)=>c.al.includes(h)&&!Object.values(map).includes(j));if(i>=0)map[c.k]=i});
+  const miss=COLS.filter(c=>c.req&&map[c.k]===undefined).map(c=>c.l);
+  if(miss.length)throw new Error("Missing column"+(miss.length>1?"s":"")+": "+miss.join(", ")+". Check the header row, or start from the template.");
+  const byName=(list,v)=>{const n=norm(v);return list.find(x=>norm(x.name)===n||norm(x.id)===n)};
+  const newT=new Map(),newE=new Map(),newTest=new Map(),issues=[],rowsOut=[],seen=new Map();
+  const letter=(v,nOpt)=>{const s=String(v||"").trim().toUpperCase().replace(/[^A-Z0-9]/g,"");if(!s)return -1;let i=/^[A-F]$/.test(s)?s.charCodeAt(0)-65:/^[1-6]$/.test(s)?+s-1:-2;return i>=nOpt?-3:i};
+  let total=0;
+  rows.slice(1).forEach((r,ix)=>{
+    const line=ix+2,g=k=>map[k]===undefined?"":String(r[map[k]]??"").trim();
+    if(COLS.every(c=>map[c.k]===undefined||!g(c.k)))return;
+    total++;
+    const bad=m=>issues.push({line,msg:m,skip:true}),warn=m=>issues.push({line,msg:m});
+    const test=g("test"),qs=g("q").replace(/^q/i,""),q=parseInt(qs,10),tp=g("topic"),er=g("error");
+    if(!test)return bad("No test.");
+    if(!/^\d+$/.test(qs)||q<1)return bad("Question number “"+g("q")+"” isn’t a whole number.");
+    if(!tp)return bad("No topic.");
+    if(!er)return bad("No error type.");
+    const T=byName(CFG.topics,tp),E=byName(CFG.errors,er),TS=CFG.tests.find(t=>norm(t.id)===norm(test)||norm(t.name)===norm(test))||tests().map(id=>({id})).find(t=>norm(t.id)===norm(test));
+    if(!T)newT.set(norm(tp),tp);if(!E)newE.set(norm(er),er);if(!TS)newTest.set(norm(test),test);
+    let opts=[0,1,2,3,4,5].map(i=>g("o"+i));while(opts.length&&!opts[opts.length-1])opts.pop();
+    let question=g("question"),pick=letter(g("pick"),opts.length),correct=letter(g("correct"),opts.length);
+    if(pick<-1){warn("My answer “"+g("pick")+"” "+(pick===-3?"points to an empty option":"isn’t a letter")+", so it was left out.");pick=-1}
+    if(opts.length){
+      if(correct<0){warn(correct===-1?"No correct answer, so the options were left out (self-check with “Why” only).":"Correct answer “"+g("correct")+"” "+(correct===-3?"points to an empty option":"isn’t a letter")+", so the options were left out.");opts=[];pick=-1;correct=-1}
+      else if(!question)warn("Options but no question text: the card will show the options only.");
+    }else{pick=-1;correct=-1}
+    if(!opts.length&&!g("why"))warn("No options and no “Why”, so there’s nothing to quiz on for this one.");
+    const e={test:TS?TS.id:test,q,_topic:T?T.id:null,_topicName:tp,_error:E?E.id:null,_errorName:er,_newTest:!TS,
+      trigger:g("trigger"),question:question||(opts.length?"(question text not saved)":""),options:opts,pick:opts.length?pick:-1,correct:opts.length?correct:-1,why:g("why"),line};
+    if(/^(y|yes|sim|true|1|x)$/i.test(g("est")))e.estimated=true;
+    const key=norm(e.test)+"-"+q;
+    if(seen.has(key)){const prev=seen.get(key);warn("Same test and question as row "+prev.line+", so row "+prev.line+" was replaced by this one.");rowsOut.splice(rowsOut.indexOf(prev),1)}
+    seen.set(key,e);rowsOut.push(e);
+  });
+  if(!total)throw new Error("The header is there, but no rows below it have data.");
+  const existing=new Set(D.map(idOf));
+  rowsOut.forEach(e=>e._exists=existing.has(e.test+"-"+e.q));
+  return {total,rows:rowsOut,newT:[...newT.values()],newE:[...newE.values()],newTest:[...newTest.values()],issues,create:true,dup:"update"};
+}
+function plan(){
+  return imp.rows.filter(e=>{
+    if(!imp.create&&(!e._topic||!e._error||e._newTest))return false;
+    if(e._exists&&imp.dup==="skip")return false;return true});
+}
+function renderPreview(){
+  const P=F("impPrev");if(!imp){P.innerHTML="";return}
+  const go=plan(),skipped=imp.issues.filter(i=>i.skip).length,newAny=imp.newT.length+imp.newE.length+imp.newTest.length,ex=imp.rows.filter(e=>e._exists);
+  const list=(lab,a)=>a.length?'<div style="margin:3px 0"><span class="l" style="display:inline">'+lab+':</span> '+a.map(x=>'<span class="tag" style="background:var(--neutral);color:var(--ink)">'+esc(x)+"</span>").join(" ")+"</div>":"";
+  let h='<div class="panel show" style="background:var(--bg);margin-top:14px"><strong>Preview</strong>';
+  h+='<p style="margin:6px 0 2px;font-size:14px">'+imp.total+" row"+(imp.total>1?"s":"")+" found · <strong>"+go.length+" ready to import</strong>"+(skipped?' · <span style="color:var(--red-ink)">'+skipped+" can’t be imported</span>":"")+"</p>";
+  if(newAny){h+='<div style="margin-top:10px">'+list("New tests",imp.newTest)+list("New topics",imp.newT)+list("New error types",imp.newE)+'</div><label class="chk" style="margin-top:6px"><input type="checkbox" id="impCreate" '+(imp.create?"checked":"")+"> Add these to my settings (otherwise the rows that use them are skipped)</label>"}
+  if(ex.length){h+='<p style="margin:12px 0 4px;font-size:13px">'+ex.length+" already in your tracker: "+esc(ex.slice(0,6).map(e=>e.test+" Q"+e.q).join(", "))+(ex.length>6?"…":"")+'</p><div style="display:flex;gap:14px"><label class="chk"><input type="radio" name="impDup" value="update" '+(imp.dup==="update"?"checked":"")+'> Update them</label><label class="chk"><input type="radio" name="impDup" value="skip" '+(imp.dup==="skip"?"checked":"")+"> Keep mine, skip these</label></div>"}
+  if(imp.issues.length){const sh=imp.issues.slice(0,15);
+    h+='<p style="margin:12px 0 4px;font-size:13px;font-weight:600">Check these rows</p><div style="font-size:12px;line-height:1.6">'+sh.map(i=>'<div style="color:'+(i.skip?"var(--red-ink)":"var(--ink-2)")+'"><strong>Row '+i.line+"</strong>"+(i.skip?" (skipped)":"")+": "+esc(i.msg)+"</div>").join("")+(imp.issues.length>15?'<div class="note">…and '+(imp.issues.length-15)+" more.</div>":"")+"</div>"}
+  h+='<div class="actions"><button class="primary" id="impGo" '+(go.length?"":"disabled")+'><i class="ti ti-check"></i> Import '+go.length+" question"+(go.length===1?"":"s")+'</button><button id="impCancel">Cancel</button></div></div>';
+  P.innerHTML=h;
+  const c=F("impCreate");if(c)c.onchange=()=>{imp.create=c.checked;renderPreview()};
+  P.querySelectorAll('[name=impDup]').forEach(r=>r.onchange=()=>{imp.dup=r.value;renderPreview()});
+  F("impCancel").onclick=()=>{imp=null;renderPreview();F("impMsg").textContent=""};
+  F("impGo").onclick=doImport;
+}
+function doImport(){
+  const go=plan();if(!go.length)return;
+  if(imp.create&&(imp.newT.length||imp.newE.length||imp.newTest.length)){
+    const c=JSON.parse(JSON.stringify(CFG));
+    imp.newTest.forEach(n=>{if(!c.tests.some(t=>norm(t.id)===norm(n)))c.tests.push({id:n,name:n})});
+    imp.newT.forEach((n,i)=>c.topics.push({id:uniq(c.topics,slug(n)||"topic"),name:n,color:PALETTE[(c.topics.length)%PALETTE.length]}));
+    imp.newE.forEach(n=>c.errors.push({id:uniq(c.errors,slug(n)||"error"),name:n,color:PALETTE[(c.errors.length+3)%PALETTE.length],meaning:""}));
+    CFG=normalize(c);store.set(K.cfg,CFG);applyConfig();
+  }
+  const find=(list,n)=>{const x=norm(n);return (list.find(t=>norm(t.name)===x||norm(t.id)===x)||{}).id};
+  let n=0;
+  go.forEach(e=>{
+    const tId=e._newTest?((CFG.tests.find(t=>norm(t.id)===norm(e.test))||{}).id||e.test):e.test;
+    const entry={test:tId,q:e.q,topic:e._topic||find(CFG.topics,e._topicName),error:e._error||find(CFG.errors,e._errorName),trigger:e.trigger,question:e.question,options:e.options,pick:e.pick,correct:e.correct,why:e.why};
+    if(e.estimated)entry.estimated=true;
+    if(!entry.topic||!entry.error)return;
+    const id=idOf(entry);custom=custom.filter(c=>idOf(c)!==id);custom.push(entry);if(e._exists)fixed.delete(id);n++;
+  });
+  saveCustom();saveFixed();imp=null;renderPreview();F("impPaste").value="";refresh();
+  F("impMsg").innerHTML='<span style="color:var(--green-ink)"><i class="ti ti-check"></i> Imported '+n+" question"+(n===1?"":"s")+"."+(uid?" Saved to your account.":"")+"</span>";
+}
+function runImport(getRows){
+  F("impMsg").textContent="Reading…";F("impMsg").style.color="var(--ink-3)";imp=null;renderPreview();
+  Promise.resolve().then(getRows).then(rows=>{imp=analyse(rows);F("impMsg").textContent="";F("impMsg").style.color="";renderPreview();F("impPrev").scrollIntoView({behavior:"smooth",block:"nearest"})})
+    .catch(e=>{F("impMsg").style.color="";F("impMsg").textContent=e.message||"That file couldn’t be read."});
+}
+F("impOpen").onclick=()=>{F("impPanel").classList.contains("show")?F("impPanel").classList.remove("show"):showPanel("impPanel")};
+F("impClose").onclick=()=>F("impPanel").classList.remove("show");
+F("impPick").onclick=()=>F("impSheet").click();
+F("impSheet").onchange=e=>{const f=e.target.files[0];e.target.value="";if(f)runImport(()=>readSheetFile(f))};
+F("impPasteGo").onclick=()=>{const t=F("impPaste").value;if(!t.trim()){F("impMsg").textContent="Paste some rows first, including the header row.";return}runImport(()=>parseDelimited(t))};
+
+const fileStamp=()=>new Date().toISOString().slice(0,10);
+const cellOf=(d,c)=>c.k==="test"?d.test:c.k==="q"?d.q:c.k==="topic"?topic(d.topic).name:c.k==="error"?errT(d.error).name:c.k==="question"?d.question||"":c.opt!==undefined?(d.options||[])[c.opt]||"":
+  c.k==="pick"?(d.pick>=0?LT[d.pick].toUpperCase():""):c.k==="correct"?(d.correct>=0?LT[d.correct].toUpperCase():""):c.k==="trigger"?d.trigger||"":c.k==="why"?d.why||"":c.k==="est"?(d.estimated?"yes":""):"";
+async function buildWorkbook(withData){
+  const X=await loadExcel(),wb=new X.Workbook(),cols=withData?COLS.filter(c=>c.opt===undefined||c.opt<Math.max(CFG.options,...D.map(d=>(d.options||[]).length))):tplCols();
+  const ws=wb.addWorksheet("Mistakes",{views:[{state:"frozen",ySplit:1}]});
+  ws.columns=cols.map(c=>({header:c.l,key:c.k,width:c.k==="question"?50:c.opt!==undefined?28:c.k==="why"?40:c.k==="trigger"?20:c.k==="q"?16:c.k==="topic"||c.k==="error"?22:13}));
+  const hr=ws.getRow(1);hr.font={bold:true};hr.height=20;
+  cols.forEach((c,i)=>{hr.getCell(i+1).fill={type:"pattern",pattern:"solid",fgColor:{argb:c.req?"FFFDE2D2":"FFEFEDE6"}}});
+  if(withData)D.forEach(d=>ws.addRow(Object.fromEntries(cols.map(c=>[c.k,cellOf(d,c)]))));
+  ws.getColumn("question").alignment={wrapText:true,vertical:"top"};
+  const L=wb.addWorksheet("Lists");
+  L.columns=[{header:"Tests",width:14},{header:"Test name",width:22},{header:"Topics",width:26},{header:"Error types",width:24},{header:"What it means",width:60}];
+  L.getRow(1).font={bold:true};
+  const n=Math.max(CFG.tests.length,CFG.topics.length,CFG.errors.length);
+  for(let i=0;i<n;i++){const t=CFG.tests[i],tp=CFG.topics[i],e=CFG.errors[i];L.addRow([t?t.id:"",t?t.name:"",tp?tp.name:"",e?e.name:"",e?e.meaning:""])}
+  const col=k=>cols.findIndex(c=>c.k===k)+1,A=i=>String.fromCharCode(64+i);
+  const last=Math.max(300,D.length+200),rng=k=>A(col(k))+"2:"+A(col(k))+last,dv=(r,rule)=>ws.dataValidations.add(r,rule);
+  const lst=(k,colL,len)=>{if(len)dv(rng(k),{type:"list",allowBlank:true,showErrorMessage:false,formulae:["Lists!$"+colL+"$2:$"+colL+"$"+(len+1)]})};
+  lst("test","A",CFG.tests.length);lst("topic","C",CFG.topics.length);lst("error","D",CFG.errors.length);
+  const nOpt=cols.filter(c=>c.opt!==undefined).length,letters='"'+LT.slice(0,nOpt).toUpperCase().split("").join(",")+'"';
+  ["pick","correct"].forEach(k=>dv(rng(k),{type:"list",allowBlank:true,showErrorMessage:true,errorTitle:"Use a letter",error:"Type a letter from "+LT[0].toUpperCase()+" to "+LT[nOpt-1].toUpperCase()+".",formulae:[letters]}));
+  dv(rng("est"),{type:"list",allowBlank:true,formulae:['"yes"']});
+  const H=wb.addWorksheet("How to");H.getColumn(1).width=110;
+  ["How to fill in this template","",
+   "• One row per wrong answer, on the Mistakes tab.",
+   "• Required (orange headers): Test, Question number, Topic, Error type. Everything else is optional.",
+   "• Test, Topic and Error type have dropdowns from your settings (see the Lists tab). You can also type a new one: the tracker will offer to add it.",
+   "• My answer and Correct answer are letters (A, B, C…). To quiz yourself on a question later, fill in the question, the options and the correct answer.",
+   "• Guess? = yes if you're not sure about the error type. It shows as \"est.\" in the tracker.",
+   "• Don't rename the column headers. Extra columns of your own are ignored.",
+   "• When you're done: tracker → Import → Choose file. You'll see a preview before anything is saved.",
+   "","Example row:",
+   "Test: MT1 | Question number: 12 | Topic: "+((CFG.topics[0]||{}).name||"Topic 1")+" | Error type: "+((CFG.errors[0]||{}).name||"Missed key word")+" | Question: Which step comes first? | Options A–D | My answer: C | Correct answer: A | Why: The first step is always…"
+  ].forEach((t,i)=>{const r=H.addRow([t]);if(i===0)r.font={bold:true,size:14};r.alignment={wrapText:true}});
+  return wb;
+}
+async function saveWorkbook(withData){
+  const b=withData?F("expX"):F("tplX");const old=b.innerHTML;b.disabled=true;b.innerHTML='<i class="ti ti-loader"></i> Preparing…';
+  try{const wb=await buildWorkbook(withData),buf=await wb.xlsx.writeBuffer();
+    const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+    a.download=(withData?"my-mistakes-":"mistake-template-")+fileStamp()+".xlsx";document.body.appendChild(a);a.click();a.remove();F("impMsg").textContent=""}
+  catch(e){F("impMsg").textContent=e.message||"Couldn’t create the Excel file."}
+  b.disabled=false;b.innerHTML=old;
+}
+F("tplX").onclick=()=>saveWorkbook(false);
+F("expX").onclick=()=>saveWorkbook(true);
+F("tplC").onclick=()=>{const q=v=>/[",;\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
+  download("mistake-template.csv","﻿"+tplCols().map(c=>q(c.l)).join(",")+"\n")};
 
 // ---------- accounts and sync (Supabase) ----------
 let sb=null,uid=null,email="",syncTimer=null,syncing=false,dirty=false,lastSync=null;

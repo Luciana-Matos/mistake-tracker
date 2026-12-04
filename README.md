@@ -26,6 +26,22 @@ You can also edit `config.js` directly. Each field is explained at the top of th
 
 Or paste your results into a chat with Claude and ask for them to be added to the repo.
 
+## Import many questions at once
+
+Click **Import** in the page.
+
+1. **Get the template:** an **Excel template** (with dropdowns for your tests, topics and error types, a Lists tab with their meanings, and a How to tab), or a **CSV template** for Google Sheets.
+2. **Fill it in:** one row per wrong answer. Only **Test**, **Question number**, **Topic** and **Error type** are required. Write them by name, as they appear in Settings. Answers are letters (A, B, C…). Put `yes` in **Guess?** if you're not sure about the error type.
+3. **Upload it** (`.xlsx` or `.csv`), or copy the rows in Excel or Google Sheets, including the header row, and paste them into the box.
+4. **Check the preview** before anything is saved. It shows:
+   - how many rows are ready, and which can't be imported and why
+   - new tests, topics or error types it found, with the option to add them to your settings
+   - questions that already exist, with the choice to update them or keep yours
+
+**Export my mistakes to Excel** gives you all your mistakes in the same format, so you can edit them in Excel and import them back.
+
+Columns can be in any order, extra columns are ignored, and some other header names work too (for example `Q`, `Answer` or `Explanation`).
+
 ## What the page does
 
 - **Heatmap:** mistakes per topic in each test, with a trend from the first to the latest test.
