@@ -220,6 +220,13 @@ Other users can't: each person only ever sees their own data. The **owner of the
 </details>
 
 <details>
+<summary><b>How do I delete my account?</b></summary>
+
+Click **Account → Delete my account** and type DELETE to confirm. Your account, settings, mistakes and progress are permanently deleted from every device. To keep a copy of your mistakes, first use **Import → Export my mistakes to Excel**.
+
+</details>
+
+<details>
 <summary><b>Does it work offline?</b></summary>
 
 Yes. Changes are saved on your device first and sent to your account when you're back online. A small line under the title shows whether everything is synced.

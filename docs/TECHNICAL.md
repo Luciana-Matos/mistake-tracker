@@ -76,6 +76,8 @@ The first time someone creates an account, any data already in their browser mov
 
 Supabase pauses free projects after a week with no activity. If sign-in stops working, open the project in Supabase and click **Restore**.
 
+People can delete their own account from **Account → Delete my account**. This calls the `delete_my_account()` database function in `setup.sql`, which deletes their login and, through the cascade, their data row. The function only ever deletes the signed-in person's own account.
+
 There's no "forgot password" button yet. The project owner can reset a password in Supabase under **Authentication → Users**.
 
 Settings can't delete a topic, error type or test that questions still use: move those questions first (edit the card and pick another topic). A test label that questions use can't be changed, but its name can.

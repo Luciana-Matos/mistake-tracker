@@ -136,6 +136,15 @@ label.chk{font-size:13px;color:var(--ink-2);display:flex;align-items:center;gap:
     <p style="font-size:14px;margin:8px 0">Signed in as <strong id="aWho"></strong></p>
     <p class="note">Your data syncs to your account. Changes on another device show up when you come back to this page.</p>
     <div class="actions"><button id="aSync"><i class="ti ti-refresh"></i> Sync now</button><button id="aOut"><i class="ti ti-logout"></i> Sign out</button></div>
+    <div style="border-top:0.5px solid var(--line);margin-top:16px;padding-top:12px">
+      <button id="aDel" style="color:var(--red-ink);border-color:var(--red-line)"><i class="ti ti-user-x"></i> Delete my account</button>
+      <div id="aDelBox" style="display:none;margin-top:10px">
+        <p style="font-size:14px;margin:0 0 6px;color:var(--red-ink)"><strong>This permanently deletes your account and everything in it</strong>: your settings, mistakes and progress, on every device. It can't be undone.</p>
+        <p class="note" style="margin:0 0 8px">Want to keep your mistakes? First use <strong>Import → Export my mistakes to Excel</strong>.</p>
+        <label class="lbl" for="aDelTxt">Type DELETE to confirm</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><input type="text" id="aDelTxt" autocomplete="off" style="max-width:180px"><button id="aDelGo" disabled style="background:var(--red);color:#fff;border-color:var(--red)">Delete forever</button><button id="aDelCancel">Cancel</button></div>
+      </div>
+    </div>
   </div>
   <div class="err" id="aErr"></div>
 </div>
@@ -839,6 +848,20 @@ function initCloud(){
     const k=keysFor(uid),keep=dirty;await sb.auth.signOut();
     // Clear this account's copy from the device, unless it holds changes that never reached the account.
     if(!keep)[k.cfg,k.custom,k.fixed].forEach(x=>{try{localStorage.removeItem(x)}catch(e){}});F("acctPanel").classList.remove("show")};
+  F("aDel").onclick=()=>{F("aDelBox").style.display="";F("aDel").style.display="none";F("aDelTxt").value="";F("aDelGo").disabled=true;F("aDelTxt").focus()};
+  F("aDelCancel").onclick=()=>{F("aDelBox").style.display="none";F("aDel").style.display="";F("aErr").textContent=""};
+  F("aDelTxt").addEventListener("input",e=>F("aDelGo").disabled=e.target.value.trim().toUpperCase()!=="DELETE");
+  F("aDelGo").onclick=async()=>{
+    F("aDelGo").disabled=true;F("aErr").style.color="";F("aErr").textContent="Deleting your account…";
+    clearTimeout(syncTimer);dirty=false;
+    const {error}=await sb.rpc("delete_my_account");
+    if(error){F("aErr").textContent="Couldn’t delete your account. Nothing was deleted."+(/function|schema cache|not find/i.test(error.message||"")?" The tracker’s owner needs to finish setting up account deletion.":"")+errDetail(error).replace(/<[^>]+>/g,"");F("aDelGo").disabled=false;return}
+    const k=keysFor(uid);[k.cfg,k.custom,k.fixed].forEach(x=>{try{localStorage.removeItem(x)}catch(e){}});setPending(false);
+    try{await sb.auth.signOut({scope:"local"})}catch(e){}
+    try{Object.keys(localStorage).filter(x=>x.startsWith(NS+".auth")).forEach(x=>localStorage.removeItem(x))}catch(e){}
+    await onSession(null);
+    F("aDelBox").style.display="none";F("aDel").style.display="";showPanel("acctPanel");
+    F("aErr").innerHTML='<span style="color:var(--green-ink)">Your account and all its data were deleted.</span>'};
   F("aSync").onclick=async()=>{if(dirty){clearTimeout(syncTimer);await pushCloud()}else await pullCloud(false)};
   // Pick up changes made on another device when you come back to this tab.
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&uid&&!dirty&&!syncing)pullCloud(false)});

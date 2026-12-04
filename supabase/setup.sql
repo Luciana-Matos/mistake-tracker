@@ -27,3 +27,16 @@ create policy "delete own row" on public.tracker_data for delete using (auth.uid
 -- Let signed-in people use the table (newer Supabase projects don't always grant this automatically).
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on public.tracker_data to authenticated;
+
+-- Let each signed-in person delete their own account from the tracker's "Delete my account" button.
+-- Deleting the login also deletes their tracker_data row (on delete cascade above).
+create or replace function public.delete_my_account()
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  delete from auth.users where id = auth.uid();
+$$;
+revoke all on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;
