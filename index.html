@@ -601,6 +601,13 @@ async function readSheetFile(file){
     const out=[],cc=Math.max(ws.columnCount,ws.actualColumnCount||0);
     ws.eachRow({includeEmpty:true},(r,i)=>{const a=[];for(let c=1;c<=cc;c++){let t="";try{t=r.getCell(c).text}catch(e){}a.push(String(t??""))}out[i-1]=a});
     for(let i=0;i<out.length;i++)if(!out[i])out[i]=[];
+    // Also read the Lists tab, if any, for test names and error-type meanings of new items.
+    const meta={testNames:{},meanings:{}},Ls=wb.getWorksheet("Lists");
+    if(Ls){const hd={};Ls.getRow(1).eachCell((c,i)=>hd[norm(c.text)]=i);
+      Ls.eachRow((r,i)=>{if(i===1)return;const t=k=>hd[k]?String(r.getCell(hd[k]).text||"").trim():"";
+        if(t("tests")&&t("testname"))meta.testNames[norm(t("tests"))]=t("testname");
+        if(t("errortypes")&&t("whatitmeans"))meta.meanings[norm(t("errortypes"))]=t("whatitmeans")})}
+    out.meta=meta;
     return out;
   }
   return parseDelimited(await file.text());
@@ -647,7 +654,7 @@ function analyse(rows){
   if(!total)throw new Error("The header is there, but no rows below it have data.");
   const existing=new Set(D.map(idOf));
   rowsOut.forEach(e=>e._exists=existing.has(e.test+"-"+e.q));
-  return {total,rows:rowsOut,newT:[...newT.values()],newE:[...newE.values()],newTest:[...newTest.values()],issues,create:true,dup:"update"};
+  return {meta:rows.meta||{testNames:{},meanings:{}},total,rows:rowsOut,newT:[...newT.values()],newE:[...newE.values()],newTest:[...newTest.values()],issues,create:true,dup:"update"};
 }
 function plan(){
   return imp.rows.filter(e=>{
@@ -675,9 +682,9 @@ function doImport(){
   const go=plan();if(!go.length)return;
   if(imp.create&&(imp.newT.length||imp.newE.length||imp.newTest.length)){
     const c=JSON.parse(JSON.stringify(CFG));
-    imp.newTest.forEach(n=>{if(!c.tests.some(t=>norm(t.id)===norm(n)))c.tests.push({id:n,name:n})});
+    imp.newTest.forEach(n=>{if(!c.tests.some(t=>norm(t.id)===norm(n)))c.tests.push({id:n,name:imp.meta.testNames[norm(n)]||n})});
     imp.newT.forEach((n,i)=>c.topics.push({id:uniq(c.topics,slug(n)||"topic"),name:n,color:PALETTE[(c.topics.length)%PALETTE.length]}));
-    imp.newE.forEach(n=>c.errors.push({id:uniq(c.errors,slug(n)||"error"),name:n,color:PALETTE[(c.errors.length+3)%PALETTE.length],meaning:""}));
+    imp.newE.forEach(n=>c.errors.push({id:uniq(c.errors,slug(n)||"error"),name:n,color:PALETTE[(c.errors.length+3)%PALETTE.length],meaning:imp.meta.meanings[norm(n)]||""}));
     CFG=normalize(c);store.set(K.cfg,CFG);applyConfig();
   }
   const find=(list,n)=>{const x=norm(n);return (list.find(t=>norm(t.name)===x||norm(t.id)===x)||{}).id};
